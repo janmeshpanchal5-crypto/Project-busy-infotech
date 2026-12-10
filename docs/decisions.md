@@ -63,3 +63,12 @@ This log records actual architectural and implementation decisions, trade-offs, 
 - **Chosen Approach:** Lazy-load authenticated route pages in `client/src/App.jsx` via `React.lazy` + `Suspense`, disable `x-powered-by`, and set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer` in `server/app.js`.
 - **Trade-offs:** Brief loading fallback on first navigation to `/`, while initial bundle drops to ~279 kB (`89 kB` gzipped) with zero build warnings.
 - **Outcome:** Verified clean `vite build` output and security header assertions in `tests/security.test.js`.
+
+### Decision 8: Isolate tables in a dedicated `volunteer_hub` PostgreSQL schema on Supabase
+- **Context / Problem:** Inspecting the connected Supabase project `volunteer-scheduler` (`dcmhnkzzvlgyndlciqnh`) revealed an existing `public` schema from `2026-12-09` with 8 tables and 1 user row (`testvolunteer@example.com`). Overwriting `public` would violate Rule 2 (*Preserve working code and existing database data*).
+- **Chosen Approach:** Scope all Prisma models and enums to `@@schema("volunteer_hub")`, apply the migration and seed data inside `volunteer_hub` via Supabase MCP, and qualify the raw row-lock query (`SELECT id FROM "volunteer_hub"."Shift" ... FOR UPDATE`).
+- **Alternatives Rejected:**
+  - Dropping or resetting `public` tables (destructive to existing DB state).
+  - Creating a second Supabase project unnecessarily.
+- **Trade-offs:** Requires Prisma queries and `FOR UPDATE` SQL to target `volunteer_hub`, while preserving `public` untouched.
+- **Outcome:** Applied migration and seeded 4 users, 4 programs, 6 memberships, 6 shifts, 9 signups, and 9 immutable `ShiftEvent` rows in `volunteer_hub` while keeping `public.User` (`1` row) intact.

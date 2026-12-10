@@ -6,11 +6,14 @@ datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
+  schemas   = ["volunteer_hub"]
 }
 
 enum Role {
   COORDINATOR
   VOLUNTEER
+
+  @@schema("volunteer_hub")
 }
 
 enum ShiftFillState {
@@ -18,6 +21,8 @@ enum ShiftFillState {
   PARTIALLY_FILLED
   FILLED
   CLOSED
+
+  @@schema("volunteer_hub")
 }
 
 enum ShiftEventType {
@@ -31,6 +36,8 @@ enum ShiftEventType {
   CLOSED
   REOPENED
   DELETED
+
+  @@schema("volunteer_hub")
 }
 
 model User {
@@ -45,6 +52,8 @@ model User {
   signups         Signup[]
   shiftEvents     ShiftEvent[]        @relation("ShiftEventActor")
   alertDismissals AlertDismissal[]
+
+  @@schema("volunteer_hub")
 }
 
 model Program {
@@ -59,6 +68,7 @@ model Program {
   members     ProgramMembership[]
 
   @@index([isArchived, name])
+  @@schema("volunteer_hub")
 }
 
 model ProgramMembership {
@@ -72,6 +82,7 @@ model ProgramMembership {
   @@unique([userId, programId])
   @@index([programId])
   @@index([userId])
+  @@schema("volunteer_hub")
 }
 
 model Shift {
@@ -98,6 +109,7 @@ model Shift {
   @@index([deletedAt, fillState, startAt])
   @@index([deletedAt, startAt])
   @@index([programId, deletedAt, date, startTime])
+  @@schema("volunteer_hub")
 }
 
 model Signup {
@@ -111,6 +123,7 @@ model Signup {
   @@unique([shiftId, userId])
   @@index([userId])
   @@index([createdAt])
+  @@schema("volunteer_hub")
 }
 
 model ShiftEvent {
@@ -128,6 +141,7 @@ model ShiftEvent {
 
   @@index([shiftId, createdAt])
   @@index([eventType, createdAt])
+  @@schema("volunteer_hub")
 }
 
 model AlertDismissal {
@@ -140,4 +154,5 @@ model AlertDismissal {
 
   @@unique([shiftId, userId])
   @@index([userId, dismissedAt])
+  @@schema("volunteer_hub")
 }

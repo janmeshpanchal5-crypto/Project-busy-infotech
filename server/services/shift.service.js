@@ -52,7 +52,7 @@ export function formatShift(shift, currentUserId = null) {
 
 async function lockShiftRow(tx, shiftId) {
   if (typeof tx.$queryRaw === 'function') {
-    await tx.$queryRaw`SELECT id FROM "Shift" WHERE id = ${shiftId} FOR UPDATE`
+    await tx.$queryRaw`SELECT id FROM "volunteer_hub"."Shift" WHERE id = ${shiftId} FOR UPDATE`
   }
 }
 

@@ -1,6 +1,6 @@
 # Database Schema
 
-This document describes the PostgreSQL schema managed by Prisma in [schema.prisma](file:///C:/Users/LOQ/.gemini/antigravity/scratch/volunteer-scheduling-scaffold/server/prisma/schema.prisma) and [migration.sql](file:///C:/Users/LOQ/.gemini/antigravity/scratch/volunteer-scheduling-scaffold/server/prisma/migrations/20261210000000_init/migration.sql).
+This document describes the PostgreSQL schema (`volunteer_hub`) managed by Prisma in [schema.prisma](file:///C:/Users/LOQ/.gemini/antigravity/scratch/volunteer-scheduling-scaffold/server/prisma/schema.prisma) and [migration.sql](file:///C:/Users/LOQ/.gemini/antigravity/scratch/volunteer-scheduling-scaffold/server/prisma/migrations/20261210000000_init/migration.sql), deployed to Supabase project `volunteer-scheduler` while preserving existing `public` tables.
 
 ---
 
