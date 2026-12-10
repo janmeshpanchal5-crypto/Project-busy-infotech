@@ -94,3 +94,5 @@ export function createApp({ db = defaultPrisma } = {}) {
 
   return app
 }
+
+export default createApp()
