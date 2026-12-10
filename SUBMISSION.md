@@ -2,7 +2,8 @@
 
 ## Links
 - **GitHub repository:** *(Add your GitHub repository URL after pushing)*
-- **Live application:** *(Add your deployed frontend URL after deploying)*
+- **Live application:** https://volunteer-scheduling-web.vercel.app
+- **Live API:** https://volunteer-scheduling-api.vercel.app
 
 ## Notes for the reviewer
 - All 10 assignment requirements are implemented end-to-end across the React frontend, Express API, and Prisma PostgreSQL schema.
