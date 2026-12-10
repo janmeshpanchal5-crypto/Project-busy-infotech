@@ -21,3 +21,15 @@ This log records actual architectural and implementation decisions, trade-offs, 
   - Switching Prisma datasource from PostgreSQL to SQLite to fake local DB runs (would diverge from the Supabase PostgreSQL requirement and break Postgres-specific SQL such as row locking).
 - **Trade-offs:** `prisma migrate dev` against live Supabase requires the user to paste their Supabase `DATABASE_URL` and `DIRECT_URL` into `server/.env`, while we generate the exact SQL migration file and verify all business logic and HTTP routes via automated tests.
 - **Outcome:** Environment stays faithful to Supabase PostgreSQL with zero leaked or hardcoded secrets.
+
+### Decision 3: Add computed `startAt`/`endAt` timestamps, soft-delete (`deletedAt`) on `Shift`, and `AlertDismissal`
+- **Context / Problem:** The starter schema stored only `Shift.date` + `Shift.startTime` (`String`), set `ShiftEvent.shift` to `onDelete: Restrict`, and lacked any table to track dismissed understaffed alerts.
+- **Chosen Approach:**
+  1. Add `startAt` and `endAt` (`DateTime`) alongside `date` and `startTime`, plus DB `CHECK` constraints (`durationMinutes > 0`, `requiredHeadcount > 0`, `endAt > startAt`).
+  2. Add `deletedAt` to `Shift` for soft-deletion so `ShiftEvent` remains strictly immutable with `onDelete: Restrict` and a PostgreSQL `BEFORE UPDATE OR DELETE` trigger.
+  3. Add `AlertDismissal` with `(shiftId, userId)` unique key and `dismissedAt` timestamp, compared against `ShiftEvent(SIGNUP_CANCELLED).createdAt` for reappearance.
+- **Alternatives Rejected:**
+  - Computing shift end times in JS on every shift row for overlap queries (cannot use DB indexes and breaks across midnight).
+  - Changing `ShiftEvent.shift` to `onDelete: Cascade` (would silently destroy immutable audit logs when a shift is deleted).
+- **Trade-offs:** Slightly more columns on `Shift` (`startAt`, `endAt`, `deletedAt`), requiring every shift query to filter `deletedAt: null` and keep `startAt`/`endAt` synchronized in `shift.service.js`.
+- **Outcome:** `prisma validate`, `prisma generate`, and `prisma migrate diff` all succeeded cleanly.

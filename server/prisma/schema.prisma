@@ -8,9 +8,6 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
-// Starter data model only. Have Antigravity review and complete constraints,
-// indexes, enums, relation names and migration strategy before migrating.
-
 enum Role {
   COORDINATOR
   VOLUNTEER
@@ -23,27 +20,45 @@ enum ShiftFillState {
   CLOSED
 }
 
+enum ShiftEventType {
+  CREATED
+  RECURRING_CREATED
+  UPDATED
+  STATUS_CHANGED
+  SIGNUP_ADDED
+  SIGNUP_CANCELLED
+  COORDINATOR_NOTE
+  CLOSED
+  REOPENED
+  DELETED
+}
+
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  role         Role     @default(VOLUNTEER)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  memberships  ProgramMembership[]
-  signups      Signup[]
+  id              String              @id @default(cuid())
+  name            String
+  email           String              @unique
+  passwordHash    String
+  role            Role                @default(VOLUNTEER)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  memberships     ProgramMembership[]
+  signups         Signup[]
+  shiftEvents     ShiftEvent[]        @relation("ShiftEventActor")
+  alertDismissals AlertDismissal[]
 }
 
 model Program {
-  id          String   @id @default(cuid())
+  id          String              @id @default(cuid())
   name        String
   description String?
-  isArchived  Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  isArchived  Boolean             @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
   shifts      Shift[]
   members     ProgramMembership[]
+
+  @@index([isArchived, name])
 }
 
 model ProgramMembership {
@@ -56,25 +71,33 @@ model ProgramMembership {
 
   @@unique([userId, programId])
   @@index([programId])
+  @@index([userId])
 }
 
 model Shift {
-  id                 String         @id @default(cuid())
-  programId          String
-  date               DateTime
-  startTime          String
-  durationMinutes    Int
-  location           String
-  requiredHeadcount  Int
-  fillState          ShiftFillState @default(OPEN)
-  closedAt           DateTime?
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
-  program            Program        @relation(fields: [programId], references: [id], onDelete: Cascade)
-  signups            Signup[]
-  events             ShiftEvent[]
+  id                String           @id @default(cuid())
+  programId         String
+  date              DateTime
+  startTime         String
+  durationMinutes   Int
+  startAt           DateTime
+  endAt             DateTime
+  location          String
+  requiredHeadcount Int
+  fillState         ShiftFillState   @default(OPEN)
+  closedAt          DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  program           Program          @relation(fields: [programId], references: [id], onDelete: Cascade)
+  signups           Signup[]
+  events            ShiftEvent[]
+  alertDismissals   AlertDismissal[]
 
   @@index([programId, date])
+  @@index([deletedAt, fillState, startAt])
+  @@index([deletedAt, startAt])
+  @@index([programId, deletedAt, date, startTime])
 }
 
 model Signup {
@@ -87,19 +110,34 @@ model Signup {
 
   @@unique([shiftId, userId])
   @@index([userId])
+  @@index([createdAt])
 }
 
 model ShiftEvent {
-  id          String   @id @default(cuid())
-  shiftId     String
-  actorId     String?
-  eventType   String
-  oldState    String?
-  newState    String?
-  note        String?
-  metadata    Json?
-  createdAt   DateTime @default(now())
-  shift       Shift    @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  id        String         @id @default(cuid())
+  shiftId   String
+  actorId   String?
+  eventType ShiftEventType
+  oldState  String?
+  newState  String?
+  note      String?
+  metadata  Json?
+  createdAt DateTime       @default(now())
+  shift     Shift          @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  actor     User?          @relation("ShiftEventActor", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([shiftId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+model AlertDismissal {
+  id          String   @id @default(cuid())
+  shiftId     String
+  userId      String
+  dismissedAt DateTime @default(now())
+  shift       Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shiftId, userId])
+  @@index([userId, dismissedAt])
 }
