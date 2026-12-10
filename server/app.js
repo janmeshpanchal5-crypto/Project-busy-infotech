@@ -3,7 +3,7 @@ import cors from 'cors'
 import defaultPrisma from './prisma.js'
 import { createAuthRouter } from './routes/auth.routes.js'
 import { createProgramRouter } from './routes/program.routes.js'
-import shiftRoutes from './routes/shift.routes.js'
+import { createShiftRouter } from './routes/shift.routes.js'
 import { AppError } from './utils/errors.js'
 
 export function createApp({ db = defaultPrisma } = {}) {
@@ -31,7 +31,7 @@ export function createApp({ db = defaultPrisma } = {}) {
 
   app.use('/api/auth', createAuthRouter(db))
   app.use('/api/programs', createProgramRouter(db))
-  app.use('/api/shifts', shiftRoutes)
+  app.use('/api/shifts', createShiftRouter(db))
 
   app.use((_req, _res, next) => {
     next(new AppError(404, 'Route not found', 'NOT_FOUND'))

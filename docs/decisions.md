@@ -41,3 +41,12 @@ This log records actual architectural and implementation decisions, trade-offs, 
   - Allowing role selection on the signup form (insecure for production; demo Coordinator login is provided via seed instead).
 - **Trade-offs:** Initial Coordinator account must be seeded (`npm run db:seed`) or promoted in DB.
 - **Outcome:** Verified via Supertest tests that `role: 'COORDINATOR'` in registration payload is ignored and Volunteers receive `403` on Coordinator routes.
+
+### Decision 5: Half-open interval overlap check and PostgreSQL `FOR UPDATE` row lock for signups
+- **Context / Problem:** Two volunteers clicking "Sign Up" concurrently on the last open spot could exceed `requiredHeadcount`, and adjacent shifts (e.g. 09:00–11:00 and 11:00–13:00) should be allowed while overlapping shifts (09:00–11:00 and 10:30–12:00) must be blocked.
+- **Chosen Approach:** Wrap signup and cancellation in `prisma.$transaction`, execute `SELECT id FROM "Shift" WHERE id = $1 FOR UPDATE` to serialize concurrent modifications on that shift, and query overlapping signups with strict half-open interval math (`existing.startAt < target.endAt AND existing.endAt > target.startAt`).
+- **Alternatives Rejected:**
+  - Checking signup count outside a transaction (vulnerable to race conditions).
+  - Using `<=` / `>=` comparison (would wrongly block back-to-back shifts).
+- **Trade-offs:** Slightly higher lock contention per single shift row during simultaneous signups (negligible at volunteer scale).
+- **Outcome:** Tested duplicate signups, over-capacity, membership enforcement, lifecycle transitions, and back-to-back vs overlapping windows in `tests/shifts.test.js`.

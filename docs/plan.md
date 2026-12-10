@@ -25,8 +25,8 @@ We follow a 12-phase build sequence so foundational invariants (schema, auth, au
 | Phase 2 | Schema review, migrations, seed script | Completed | Added `ShiftEventType`, `startAt`/`endAt`, `deletedAt`, `AlertDismissal`, SQL migration with DB immutability trigger, and idempotent `seed.js`. |
 | Phase 3 | Auth & roles | Completed | Added bcrypt hashing, JWT auth + `requireRole` middleware, `/api/auth/*`, `AuthContext`, `Login` & `ProtectedRoute`; 3/3 auth tests pass. |
 | Phase 4 | Programs & membership | Completed | Added program CRUD, archive/restore, membership management, `Programs.jsx` & `Volunteers.jsx`; 5/5 tests pass. |
-| Phase 5 | Shift CRUD & lifecycle | Pending | |
-| Phase 6 | Transactional signup & overlap checks | Pending | |
+| Phase 5 | Shift CRUD & lifecycle | Completed | Added shift CRUD, `shiftDates.js` UTC window parser, strict `OPEN`/`PARTIALLY_FILLED`/`FILLED`/`CLOSED` state machine, and soft-delete. |
+| Phase 6 | Transactional signup & overlap checks | Completed | Added `SELECT ... FOR UPDATE` transactional signup/cancel, duplicate guard, membership check, and half-open `[startAt, endAt)` overlap check; 7/7 tests pass. |
 | Phase 7 | Server-side search, filter, sort, pagination | Pending | |
 | Phase 8 | Recurring generator & CSV export | Pending | |
 | Phase 9 | Dashboard analytics & charts | Pending | |
