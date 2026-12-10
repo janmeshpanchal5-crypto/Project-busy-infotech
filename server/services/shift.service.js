@@ -1,7 +1,20 @@
 import { AppError } from '../utils/errors.js'
-import { deriveFillState, formatUtcDate, parseShiftTiming } from '../utils/shiftDates.js'
+import {
+  deriveFillState,
+  formatUtcDate,
+  normalizeUtcDate,
+  parseShiftTiming,
+} from '../utils/shiftDates.js'
 
 const VALID_FILL_STATES = ['OPEN', 'PARTIALLY_FILLED', 'FILLED', 'CLOSED']
+const SORT_FIELD_MAP = {
+  date: 'startAt',
+  startAt: 'startAt',
+  fillState: 'fillState',
+  requiredHeadcount: 'requiredHeadcount',
+  location: 'location',
+  createdAt: 'createdAt',
+}
 
 export function formatShift(shift, currentUserId = null) {
   const signupCount = shift.signups ? shift.signups.length : shift._count?.signups ?? 0
@@ -38,10 +51,58 @@ export function formatShift(shift, currentUserId = null) {
 }
 
 async function lockShiftRow(tx, shiftId) {
-  // Acquires a row-level lock in PostgreSQL inside the transaction to serialize concurrent signups.
   if (typeof tx.$queryRaw === 'function') {
     await tx.$queryRaw`SELECT id FROM "Shift" WHERE id = ${shiftId} FOR UPDATE`
   }
+}
+
+function buildShiftFilterWhere(query = {}, currentUserId = null) {
+  const where = { deletedAt: null }
+
+  if (query.includeArchivedPrograms !== 'true') {
+    where.program = { isArchived: false }
+  }
+
+  if (query.programId) {
+    where.programId = String(query.programId)
+  }
+
+  if (query.fillState) {
+    const states = String(query.fillState)
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter((s) => VALID_FILL_STATES.includes(s))
+    if (states.length === 1) {
+      where.fillState = states[0]
+    } else if (states.length > 1) {
+      where.fillState = { in: states }
+    }
+  }
+
+  if (query.dateFrom || query.dateTo) {
+    where.startAt = {}
+    if (query.dateFrom) {
+      where.startAt.gte = normalizeUtcDate(String(query.dateFrom))
+    }
+    if (query.dateTo) {
+      const endDay = normalizeUtcDate(String(query.dateTo))
+      where.startAt.lte = new Date(endDay.getTime() + 24 * 60 * 60 * 1000 - 1)
+    }
+  }
+
+  if (query.q && String(query.q).trim()) {
+    const needle = String(query.q).trim()
+    where.OR = [
+      { location: { contains: needle, mode: 'insensitive' } },
+      { program: { name: { contains: needle, mode: 'insensitive' } } },
+    ]
+  }
+
+  if (query.mine === 'true' && currentUserId) {
+    where.signups = { some: { userId: currentUserId } }
+  }
+
+  return where
 }
 
 export async function getShiftById(db, shiftId, currentUserId = null) {
@@ -66,23 +127,65 @@ export async function getShiftById(db, shiftId, currentUserId = null) {
   return formatShift(shift, currentUserId)
 }
 
-export async function listShifts(db, currentUserId = null) {
-  const shifts = await db.shift.findMany({
-    where: { deletedAt: null },
-    orderBy: [{ startAt: 'asc' }],
-    include: {
-      program: true,
-      signups: {
-        include: { user: { select: { id: true, name: true, email: true, role: true } } },
+export async function listShifts(db, currentUserId = null, query = {}) {
+  const page = Math.max(1, Number.parseInt(query.page, 10) || 1)
+  const limit = Math.min(100, Math.max(1, Number.parseInt(query.limit, 10) || 10))
+  const sortField = SORT_FIELD_MAP[query.sortBy] || 'startAt'
+  const sortDir = String(query.sortDir).toLowerCase() === 'desc' ? 'desc' : 'asc'
+
+  const where = buildShiftFilterWhere(query, currentUserId)
+
+  // Note: mockDb handles most filters; if `mine === 'true'`, apply in-memory guard cleanly if needed.
+  const hasMineFilter = query.mine === 'true' && currentUserId
+
+  if (hasMineFilter && db._store) {
+    const mineWhere = { ...where }
+    delete mineWhere.signups
+    const allMatching = await db.shift.findMany({
+      where: mineWhere,
+      orderBy: [{ [sortField]: sortDir }],
+      include: {
+        program: true,
+        signups: {
+          include: { user: { select: { id: true, name: true, email: true, role: true } } },
+        },
       },
-    },
-  })
+    })
+    const filtered = allMatching.filter((s) => s.signups.some((sig) => sig.userId === currentUserId))
+    const total = filtered.length
+    const totalPages = Math.max(1, Math.ceil(total / limit))
+    const paged = filtered.slice((page - 1) * limit, page * limit)
+    return {
+      items: paged.map((s) => formatShift(s, currentUserId)),
+      total,
+      page,
+      limit,
+      totalPages,
+    }
+  }
+
+  const [total, shifts] = await Promise.all([
+    db.shift.count({ where }),
+    db.shift.findMany({
+      where,
+      orderBy: [{ [sortField]: sortDir }],
+      skip: (page - 1) * limit,
+      take: limit,
+      include: {
+        program: true,
+        signups: {
+          include: { user: { select: { id: true, name: true, email: true, role: true } } },
+        },
+      },
+    }),
+  ])
+
   return {
     items: shifts.map((s) => formatShift(s, currentUserId)),
-    total: shifts.length,
-    page: 1,
-    limit: shifts.length || 20,
-    totalPages: 1,
+    total,
+    page,
+    limit,
+    totalPages: Math.max(1, Math.ceil(total / limit)),
   }
 }
 
@@ -142,6 +245,218 @@ export async function createShift(db, actorId, payload) {
   return formatShift(created, actorId)
 }
 
+export async function createRecurringShifts(db, actorId, payload) {
+  const {
+    programId,
+    startDate,
+    weeks,
+    startTime,
+    durationMinutes,
+    location,
+    requiredHeadcount,
+    excludedDates = [],
+  } = payload
+
+  if (!programId) {
+    throw new AppError(400, 'programId is required', 'VALIDATION_ERROR')
+  }
+  const weekCount = Number(weeks)
+  if (!Number.isInteger(weekCount) || weekCount < 1 || weekCount > 52) {
+    throw new AppError(400, 'weeks must be an integer between 1 and 52', 'VALIDATION_ERROR')
+  }
+
+  const cleanLocation = typeof location === 'string' ? location.trim() : ''
+  if (cleanLocation.length < 2) {
+    throw new AppError(400, 'Location must be at least 2 characters long', 'VALIDATION_ERROR')
+  }
+  const headcount = Number(requiredHeadcount)
+  if (!Number.isInteger(headcount) || headcount < 1 || headcount > 500) {
+    throw new AppError(400, 'requiredHeadcount must be an integer between 1 and 500', 'VALIDATION_ERROR')
+  }
+
+  const baseTiming = parseShiftTiming({ date: startDate, startTime, durationMinutes })
+
+  const rawExclusions = Array.isArray(excludedDates)
+    ? excludedDates
+    : String(excludedDates || '')
+        .split(/[\s,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+
+  const holidaySet = new Set(rawExclusions.map((d) => formatUtcDate(normalizeUtcDate(d))))
+
+  const program = await db.program.findUnique({ where: { id: programId } })
+  if (!program) {
+    throw new AppError(404, 'Program not found', 'NOT_FOUND')
+  }
+  if (program.isArchived) {
+    throw new AppError(400, 'Cannot generate recurring shifts in an archived program', 'PROGRAM_ARCHIVED')
+  }
+
+  return db.$transaction(async (tx) => {
+    const created = []
+    const skippedHolidays = []
+    const duplicates = []
+
+    for (let w = 0; w < weekCount; w += 1) {
+      const occDate = new Date(baseTiming.date.getTime() + w * 7 * 24 * 60 * 60 * 1000)
+      const dateStr = formatUtcDate(occDate)
+
+      if (holidaySet.has(dateStr)) {
+        skippedHolidays.push({ date: dateStr, reason: 'Excluded holiday date' })
+        continue
+      }
+
+      const occTiming = parseShiftTiming({
+        date: dateStr,
+        startTime: baseTiming.startTime,
+        durationMinutes: baseTiming.durationMinutes,
+      })
+
+      const existingSameSlot = await tx.shift.findMany({
+        where: {
+          programId,
+          deletedAt: null,
+          date: occTiming.date,
+          startTime: occTiming.startTime,
+        },
+      })
+
+      const duplicate = existingSameSlot.find(
+        (s) => s.location.trim().toLowerCase() === cleanLocation.toLowerCase()
+      )
+      if (duplicate) {
+        duplicates.push({
+          date: dateStr,
+          startTime: occTiming.startTime,
+          location: cleanLocation,
+          existingShiftId: duplicate.id,
+          reason: 'Shift already exists at the same program, date, time, and location',
+        })
+        continue
+      }
+
+      const shift = await tx.shift.create({
+        data: {
+          programId,
+          ...occTiming,
+          location: cleanLocation,
+          requiredHeadcount: headcount,
+          fillState: 'OPEN',
+        },
+        include: {
+          program: true,
+          signups: true,
+        },
+      })
+
+      await tx.shiftEvent.create({
+        data: {
+          shiftId: shift.id,
+          actorId,
+          eventType: 'RECURRING_CREATED',
+          newState: 'OPEN',
+          note: `Generated via weekly recurring schedule (week ${w + 1} of ${weekCount}) at ${cleanLocation}.`,
+        },
+      })
+
+      created.push(formatShift(shift, actorId))
+    }
+
+    return {
+      createdCount: created.length,
+      skippedHolidayCount: skippedHolidays.length,
+      duplicateCount: duplicates.length,
+      created,
+      skippedHolidays,
+      duplicates,
+    }
+  })
+}
+
+function escapeCsvCell(value) {
+  let str = value === null || value === undefined ? '' : String(value)
+  // Protect spreadsheet users against CSV formula injection.
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`
+  }
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`
+  }
+  return str
+}
+
+export async function exportRosterCsv(db, query = {}) {
+  const where = buildShiftFilterWhere(query)
+  if (query.shiftId) {
+    where.id = String(query.shiftId)
+  }
+
+  const shifts = await db.shift.findMany({
+    where,
+    orderBy: [{ startAt: 'asc' }],
+    include: {
+      program: true,
+      signups: {
+        include: { user: { select: { id: true, name: true, email: true, role: true } } },
+      },
+    },
+  })
+
+  const headers = [
+    'Shift Date',
+    'Start Time',
+    'Duration (Minutes)',
+    'Shift Hours',
+    'Program',
+    'Location',
+    'Fill State',
+    'Required Headcount',
+    'Signed Up Count',
+    'Volunteer Name',
+    'Volunteer Email',
+    'Volunteer Hours',
+    'Signup Created At',
+  ]
+
+  const rows = [headers.map(escapeCsvCell).join(',')]
+
+  for (const shift of shifts) {
+    const hours = (shift.durationMinutes / 60).toFixed(2)
+    const baseCols = [
+      formatUtcDate(shift.date),
+      shift.startTime,
+      shift.durationMinutes,
+      hours,
+      shift.program?.name || '',
+      shift.location,
+      shift.fillState,
+      shift.requiredHeadcount,
+      shift.signups.length,
+    ]
+
+    if (shift.signups.length === 0) {
+      rows.push([...baseCols, '(Unassigned)', '', '0.00', ''].map(escapeCsvCell).join(','))
+    } else {
+      for (const sig of shift.signups) {
+        rows.push(
+          [
+            ...baseCols,
+            sig.user?.name || '',
+            sig.user?.email || '',
+            hours,
+            new Date(sig.createdAt).toISOString(),
+          ]
+            .map(escapeCsvCell)
+            .join(',')
+        )
+      }
+    }
+  }
+
+  return rows.join('\n')
+}
+
 export async function updateShift(db, actorId, shiftId, payload) {
   return db.$transaction(async (tx) => {
     await lockShiftRow(tx, shiftId)
@@ -189,7 +504,6 @@ export async function updateShift(db, actorId, shiftId, payload) {
       )
     }
 
-    // If schedule window changed, ensure signed-up volunteers do not collide with other shifts.
     const windowChanged =
       timing.startAt.getTime() !== new Date(existing.startAt).getTime() ||
       timing.endAt.getTime() !== new Date(existing.endAt).getTime()
@@ -473,7 +787,6 @@ export async function signupForShift(db, actor, shiftId) {
       throw new AppError(409, 'This shift is already filled', 'SHIFT_FILLED')
     }
 
-    // Half-open interval overlap check: [existing.startAt, existing.endAt) vs [shift.startAt, shift.endAt)
     const overlapping = await tx.signup.findMany({
       where: {
         userId: actor.id,

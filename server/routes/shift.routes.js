@@ -10,6 +10,9 @@ export function createShiftRouter(db) {
   router.use(authenticate)
 
   router.get('/', controller.list)
+  router.get('/export/roster.csv', requireRole('COORDINATOR'), controller.exportRoster)
+  router.post('/recurring', requireRole('COORDINATOR'), controller.createRecurring)
+
   router.get('/:id', controller.getById)
   router.post('/', requireRole('COORDINATOR'), controller.create)
   router.patch('/:id', requireRole('COORDINATOR'), controller.update)

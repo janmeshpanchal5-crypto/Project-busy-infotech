@@ -4,8 +4,20 @@ import * as shiftService from '../services/shift.service.js'
 export function createShiftController(db) {
   return {
     list: asyncHandler(async (req, res) => {
-      const result = await shiftService.listShifts(db, req.user.id)
+      const result = await shiftService.listShifts(db, req.user.id, req.query)
       res.json(result)
+    }),
+
+    exportRoster: asyncHandler(async (req, res) => {
+      const csv = await shiftService.exportRosterCsv(db, req.query)
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+      res.setHeader('Content-Disposition', 'attachment; filename="volunteer-roster.csv"')
+      res.send(csv)
+    }),
+
+    createRecurring: asyncHandler(async (req, res) => {
+      const result = await shiftService.createRecurringShifts(db, req.user.id, req.body || {})
+      res.status(201).json(result)
     }),
 
     getById: asyncHandler(async (req, res) => {
