@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// Starter data model only. Have Antigravity review and complete constraints,
+// indexes, enums, relation names and migration strategy before migrating.
+
+enum Role {
+  COORDINATOR
+  VOLUNTEER
+}
+
+enum ShiftFillState {
+  OPEN
+  PARTIALLY_FILLED
+  FILLED
+  CLOSED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(VOLUNTEER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  memberships  ProgramMembership[]
+  signups      Signup[]
+}
+
+model Program {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  isArchived  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shifts      Shift[]
+  members     ProgramMembership[]
+}
+
+model ProgramMembership {
+  id        String   @id @default(cuid())
+  userId    String
+  programId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  program   Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, programId])
+  @@index([programId])
+}
+
+model Shift {
+  id                 String         @id @default(cuid())
+  programId          String
+  date               DateTime
+  startTime          String
+  durationMinutes    Int
+  location           String
+  requiredHeadcount  Int
+  fillState          ShiftFillState @default(OPEN)
+  closedAt           DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  program            Program        @relation(fields: [programId], references: [id], onDelete: Cascade)
+  signups            Signup[]
+  events             ShiftEvent[]
+
+  @@index([programId, date])
+}
+
+model Signup {
+  id        String   @id @default(cuid())
+  shiftId   String
+  userId    String
+  createdAt DateTime @default(now())
+  shift     Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shiftId, userId])
+  @@index([userId])
+}
+
+model ShiftEvent {
+  id          String   @id @default(cuid())
+  shiftId     String
+  actorId     String?
+  eventType   String
+  oldState    String?
+  newState    String?
+  note        String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  shift       Shift    @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@index([shiftId, createdAt])
+}
