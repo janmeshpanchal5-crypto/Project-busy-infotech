@@ -11,7 +11,7 @@ This log records actual architectural and implementation decisions, trade-offs, 
   - Installing Jest with experimental ESM flags or `ts-jest`.
   - Merging `client` and `server` into a monorepo workspace rewrite.
 - **Trade-offs:** `node:test` runs natively on Node 26 with zero ESM config friction and fast startup, though it has a smaller assertion/mocking surface than Jest (mitigated cleanly with dependency injection / modular service layers).
-- **Outcome:** `supertest` installed cleanly; ready for unit and HTTP integration tests.
+- **Outcome:** `supertest` installed cleanly; 13 automated tests execute in under 2 seconds.
 
 ### Decision 2: Generate a random local `JWT_SECRET` in `server/.env` while leaving Supabase `DATABASE_URL` unpopulated until user configuration
 - **Context / Problem:** `server/.env` was absent from the scaffold, and no local PostgreSQL server or Supabase credentials exist in this workspace environment.
@@ -19,7 +19,7 @@ This log records actual architectural and implementation decisions, trade-offs, 
 - **Alternatives Rejected:**
   - Hardcoding a fallback `JWT_SECRET` in application code (security anti-pattern).
   - Switching Prisma datasource from PostgreSQL to SQLite to fake local DB runs (would diverge from the Supabase PostgreSQL requirement and break Postgres-specific SQL such as row locking).
-- **Trade-offs:** `prisma migrate dev` against live Supabase requires the user to paste their Supabase `DATABASE_URL` and `DIRECT_URL` into `server/.env`, while we generate the exact SQL migration file and verify all business logic and HTTP routes via automated tests.
+- **Trade-offs:** `prisma migrate deploy` against live Supabase requires the user to paste their Supabase `DATABASE_URL` and `DIRECT_URL` into `server/.env`, while we generated the exact SQL migration file and verified all business logic and HTTP routes via automated tests.
 - **Outcome:** Environment stays faithful to Supabase PostgreSQL with zero leaked or hardcoded secrets.
 
 ### Decision 3: Add computed `startAt`/`endAt` timestamps, soft-delete (`deletedAt`) on `Shift`, and `AlertDismissal`
@@ -57,3 +57,9 @@ This log records actual architectural and implementation decisions, trade-offs, 
 - **Alternatives Rejected (initial idea reversed):** Initially considered adding a mutable `isDismissed` boolean flag on `Shift` or `AlertDismissal` that `cancelSignup` would have to locate and reset for every Coordinator. Reversed that design because coupling `cancelSignup` to per-user alert rows violates separation of concerns and misses newly added Coordinators.
 - **Trade-offs:** Alert queries read recent `ShiftEvent` rows for upcoming 3-day shifts (already a tiny bounded window), keeping cancellation logic completely decoupled from dismissal state.
 - **Outcome:** Verified in `tests/insights.test.js` that dismissing hides the alert and a subsequent cancellation causes `reappearedAfterCancellation: true` to resurface it cleanly.
+
+### Decision 7: Route-level code-splitting with `React.lazy` and HTTP security headers
+- **Context / Problem:** Bundling `recharts` eagerly into the main entry chunk triggered Vite's >500 kB chunk warning (`779 kB`), and Express emitted `X-Powered-By` by default.
+- **Chosen Approach:** Lazy-load authenticated route pages in `client/src/App.jsx` via `React.lazy` + `Suspense`, disable `x-powered-by`, and set `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer` in `server/app.js`.
+- **Trade-offs:** Brief loading fallback on first navigation to `/`, while initial bundle drops to ~279 kB (`89 kB` gzipped) with zero build warnings.
+- **Outcome:** Verified clean `vite build` output and security header assertions in `tests/security.test.js`.

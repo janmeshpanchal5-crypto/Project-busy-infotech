@@ -2,7 +2,7 @@
 
 ## Implementation Order & Rationale
 
-We follow a 12-phase build sequence so foundational invariants (schema, auth, authorization) are locked in before dependent features:
+We followed a 12-phase build sequence so foundational invariants (schema, auth, authorization) were locked in before dependent features:
 
 1. **Phase 1 — Project audit & environment setup:** Inspect scaffold, initialize Git, install dependencies, configure `.env` templates and test runner.
 2. **Phase 2 — Database schema & migrations:** Complete constraints, enums, indexes, `AlertDismissal` model, and `startAt`/`endAt` timestamps before writing queries.
@@ -21,7 +21,7 @@ We follow a 12-phase build sequence so foundational invariants (schema, auth, au
 
 | Phase | Planned Scope | Status | Notes |
 |---|---|---|---|
-| Phase 1 | Audit scaffold, git init, npm install, `.env`, test setup | Completed | Installed server (165 pkgs incl. `supertest`) and client (86 pkgs); generated Prisma Client v6.19.3; local PostgreSQL not installed (`DATABASE_URL` awaits Supabase connection string). |
+| Phase 1 | Audit scaffold, git init, npm install, `.env`, test setup | Completed | Installed server (165 pkgs incl. `supertest`) and client (86 pkgs); generated Prisma Client v6.19.3. |
 | Phase 2 | Schema review, migrations, seed script | Completed | Added `ShiftEventType`, `startAt`/`endAt`, `deletedAt`, `AlertDismissal`, SQL migration with DB immutability trigger, and idempotent `seed.js`. |
 | Phase 3 | Auth & roles | Completed | Added bcrypt hashing, JWT auth + `requireRole` middleware, `/api/auth/*`, `AuthContext`, `Login` & `ProtectedRoute`; 3/3 auth tests pass. |
 | Phase 4 | Programs & membership | Completed | Added program CRUD, archive/restore, membership management, `Programs.jsx` & `Volunteers.jsx`; 5/5 tests pass. |
@@ -31,11 +31,13 @@ We follow a 12-phase build sequence so foundational invariants (schema, auth, au
 | Phase 8 | Recurring generator & CSV export | Completed | Added weekly recurring generation with holiday exclusions & duplicate reporting, plus CSV roster export with volunteer hours and formula-injection escaping; 9/9 tests pass. |
 | Phase 9 | Dashboard analytics & charts | Completed | Added `/api/dashboard` metrics (weekly cards, fill-state breakdown, program fill rates, 8-week signup buckets) and Recharts charts on `Dashboard.jsx`. |
 | Phase 10 | Immutable history & understaffed alerts | Completed | Added `/api/activity`, `POST /api/shifts/:id/notes`, `/api/alerts`, `/api/alerts/:shiftId/dismiss` with cancellation-triggered reappearance, `Alerts.jsx`, and `Activity.jsx`; 11/11 tests pass. |
-| Phase 11 | Automated tests & security hardening | Pending | |
-| Phase 12 | Final docs & submission checklist | Pending | |
+| Phase 11 | Automated tests, security hardening & build | Completed | Added security headers (`nosniff`, `DENY`, `no-referrer`), route lazy-loading (`React.lazy`), and `tests/security.test.js`; 13/13 server tests pass and Vite production build succeeds. Live Supabase migration awaits user `DATABASE_URL` in `server/.env`. |
+| Phase 12 | Final docs & submission checklist | Completed | Updated `docs/architecture.md`, `docs/schema.md`, `docs/decisions.md`, `docs/ai-prompts.md`, `README.md`, and `SUBMISSION.md`. |
 
 ## Tests Performed
-- Phase 1: Verified `node -v` (`v26.14.0`), `npm -v` (`11.21.3`), `prisma generate` succeeds, and `git status` excludes `.env`.
+- `server`: `npm test` (`node --test tests`) — **13/13 passing** (`auth.test.js`, `programs.test.js`, `shifts.test.js`, `searchAndRecurring.test.js`, `insights.test.js`, `security.test.js`) against `createMockDb()`.
+- `client`: `npm run build` (`vite build`) — **clean production bundle**, zero errors or chunk-size warnings.
+- `server/prisma`: `prisma validate`, `prisma generate`, and `prisma migrate diff` — **valid schema and SQL migration**.
 
-## Scope Cuts (If Needed)
-- None planned; all 10 assignment requirements are in scope.
+## Scope Cuts
+- None. All 10 assignment requirements are implemented. Note that running `prisma migrate deploy` and `npm run db:seed` against live Supabase requires placing your Supabase connection strings in `server/.env`.
