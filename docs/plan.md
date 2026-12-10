@@ -23,7 +23,7 @@ We follow a 12-phase build sequence so foundational invariants (schema, auth, au
 |---|---|---|---|
 | Phase 1 | Audit scaffold, git init, npm install, `.env`, test setup | Completed | Installed server (165 pkgs incl. `supertest`) and client (86 pkgs); generated Prisma Client v6.19.3; local PostgreSQL not installed (`DATABASE_URL` awaits Supabase connection string). |
 | Phase 2 | Schema review, migrations, seed script | Completed | Added `ShiftEventType`, `startAt`/`endAt`, `deletedAt`, `AlertDismissal`, SQL migration with DB immutability trigger, and idempotent `seed.js`. |
-| Phase 3 | Auth & roles | Pending | |
+| Phase 3 | Auth & roles | Completed | Added bcrypt hashing, JWT auth + `requireRole` middleware, `/api/auth/*`, `AuthContext`, `Login` & `ProtectedRoute`; 3/3 auth tests pass. |
 | Phase 4 | Programs & membership | Pending | |
 | Phase 5 | Shift CRUD & lifecycle | Pending | |
 | Phase 6 | Transactional signup & overlap checks | Pending | |

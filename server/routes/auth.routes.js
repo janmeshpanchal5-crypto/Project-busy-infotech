@@ -1,6 +1,19 @@
 import { Router } from 'express'
-const router = Router()
-// TODO: implement registration, login, password hashing and JWT issuance.
-router.post('/register', (_req, res) => res.status(501).json({ message: 'Not implemented yet' }))
-router.post('/login', (_req, res) => res.status(501).json({ message: 'Not implemented yet' }))
-export default router
+import { createAuthController } from '../controllers/auth.controller.js'
+import { createAuthMiddleware, requireRole } from '../middleware/auth.middleware.js'
+
+export function createAuthRouter(db) {
+  const router = Router()
+  const controller = createAuthController(db)
+  const authenticate = createAuthMiddleware(db)
+
+  router.post('/register', controller.register)
+  router.post('/login', controller.login)
+  router.get('/me', authenticate, controller.me)
+  router.get('/users', authenticate, requireRole('COORDINATOR'), controller.listUsers)
+  router.patch('/users/:id/role', authenticate, requireRole('COORDINATOR'), controller.updateRole)
+
+  return router
+}
+
+export default createAuthRouter

@@ -33,3 +33,11 @@ This log records actual architectural and implementation decisions, trade-offs, 
   - Changing `ShiftEvent.shift` to `onDelete: Cascade` (would silently destroy immutable audit logs when a shift is deleted).
 - **Trade-offs:** Slightly more columns on `Shift` (`startAt`, `endAt`, `deletedAt`), requiring every shift query to filter `deletedAt: null` and keep `startAt`/`endAt` synchronized in `shift.service.js`.
 - **Outcome:** `prisma validate`, `prisma generate`, and `prisma migrate diff` all succeeded cleanly.
+
+### Decision 4: Enforce `VOLUNTEER`-only public registration and fail-fast `JWT_SECRET`
+- **Context / Problem:** Accepting a `role` field on `/api/auth/register` would allow privilege escalation to `COORDINATOR`, and falling back to a default JWT secret string is unsafe in production.
+- **Chosen Approach:** Public `/api/auth/register` always assigns `VOLUNTEER`; only existing Coordinators can update roles via `PATCH /api/auth/users/:id/role` (and cannot self-demote). `getJwtSecret()` throws if `JWT_SECRET` is missing or shorter than 16 characters.
+- **Alternatives Rejected:**
+  - Allowing role selection on the signup form (insecure for production; demo Coordinator login is provided via seed instead).
+- **Trade-offs:** Initial Coordinator account must be seeded (`npm run db:seed`) or promoted in DB.
+- **Outcome:** Verified via Supertest tests that `role: 'COORDINATOR'` in registration payload is ignored and Volunteers receive `403` on Coordinator routes.
