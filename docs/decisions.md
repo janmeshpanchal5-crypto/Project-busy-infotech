@@ -50,3 +50,10 @@ This log records actual architectural and implementation decisions, trade-offs, 
   - Using `<=` / `>=` comparison (would wrongly block back-to-back shifts).
 - **Trade-offs:** Slightly higher lock contention per single shift row during simultaneous signups (negligible at volunteer scale).
 - **Outcome:** Tested duplicate signups, over-capacity, membership enforcement, lifecycle transitions, and back-to-back vs overlapping windows in `tests/shifts.test.js`.
+
+### Decision 6: Derive alert reappearance by comparing `AlertDismissal.dismissedAt` against immutable `ShiftEvent` cancellation timestamps (reversing an earlier `boolean` flag idea)
+- **Context / Problem:** Understaffed alerts within the next 3 days must be dismissible by a Coordinator, yet reappear automatically if a volunteer cancels a signup on that shift afterward.
+- **Chosen Approach:** Store only `{ shiftId, userId, dismissedAt }` in `AlertDismissal`, and evaluate `latestCancellation.createdAt > dismissal.dismissedAt` at query time against `ShiftEvent(SIGNUP_CANCELLED)`.
+- **Alternatives Rejected (initial idea reversed):** Initially considered adding a mutable `isDismissed` boolean flag on `Shift` or `AlertDismissal` that `cancelSignup` would have to locate and reset for every Coordinator. Reversed that design because coupling `cancelSignup` to per-user alert rows violates separation of concerns and misses newly added Coordinators.
+- **Trade-offs:** Alert queries read recent `ShiftEvent` rows for upcoming 3-day shifts (already a tiny bounded window), keeping cancellation logic completely decoupled from dismissal state.
+- **Outcome:** Verified in `tests/insights.test.js` that dismissing hides the alert and a subsequent cancellation causes `reappearedAfterCancellation: true` to resurface it cleanly.

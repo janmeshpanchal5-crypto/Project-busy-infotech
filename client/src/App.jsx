@@ -3,18 +3,11 @@ import Dashboard from './pages/Dashboard.jsx'
 import Programs from './pages/Programs.jsx'
 import Shifts from './pages/Shifts.jsx'
 import Volunteers from './pages/Volunteers.jsx'
+import Alerts from './pages/Alerts.jsx'
+import Activity from './pages/Activity.jsx'
 import Login from './pages/Login.jsx'
 import AppLayout from './components/AppLayout.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
-
-function ComingSoon({ title }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6">
-      <h2 className="text-xl font-bold text-slate-900">{title}</h2>
-      <p className="mt-1 text-sm text-slate-500">Implementation scheduled in upcoming phase.</p>
-    </div>
-  )
-}
 
 export default function App() {
   return (
@@ -37,11 +30,11 @@ export default function App() {
             path="/alerts"
             element={
               <ProtectedRoute roles={['COORDINATOR']}>
-                <ComingSoon title="Understaffed Alerts" />
+                <Alerts />
               </ProtectedRoute>
             }
           />
-          <Route path="/activity" element={<ComingSoon title="Activity History" />} />
+          <Route path="/activity" element={<Activity />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

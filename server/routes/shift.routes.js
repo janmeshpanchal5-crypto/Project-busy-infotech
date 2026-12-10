@@ -1,10 +1,12 @@
 import { Router } from 'express'
 import { createShiftController } from '../controllers/shift.controller.js'
+import { createInsightsController } from '../controllers/insights.controller.js'
 import { createAuthMiddleware, requireRole } from '../middleware/auth.middleware.js'
 
 export function createShiftRouter(db) {
   const router = Router()
   const controller = createShiftController(db)
+  const insightsController = createInsightsController(db)
   const authenticate = createAuthMiddleware(db)
 
   router.use(authenticate)
@@ -21,6 +23,7 @@ export function createShiftRouter(db) {
   router.post('/:id/close', requireRole('COORDINATOR'), controller.close)
   router.post('/:id/reopen', requireRole('COORDINATOR'), controller.reopen)
   router.patch('/:id/status', requireRole('COORDINATOR'), controller.updateStatus)
+  router.post('/:id/notes', requireRole('COORDINATOR'), insightsController.addNote)
 
   router.post('/:id/signup', controller.signup)
   router.delete('/:id/signup', controller.cancelSignup)

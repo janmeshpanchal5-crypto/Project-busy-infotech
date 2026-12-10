@@ -82,6 +82,8 @@ export default function Shifts() {
   // Detail modal
   const [detailShift, setDetailShift] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [noteText, setNoteText] = useState('')
+  const [addingNote, setAddingNote] = useState(false)
 
   const buildQueryString = useCallback(
     (includePaging = true) => {
@@ -286,6 +288,25 @@ export default function Shifts() {
       setError(err.message)
     } finally {
       setDetailLoading(false)
+    }
+  }
+
+  async function handleAddCoordinatorNote(e) {
+    e.preventDefault()
+    if (!detailShift || !noteText.trim()) return
+    setAddingNote(true)
+    setError('')
+    try {
+      await apiRequest(`/api/shifts/${detailShift.id}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({ note: noteText.trim() }),
+      })
+      setNoteText('')
+      await openDetail(detailShift.id)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setAddingNote(false)
     }
   }
 
@@ -956,6 +977,24 @@ export default function Shifts() {
 
                   <div>
                     <h4 className="text-sm font-semibold text-slate-800">Immutable Shift Activity</h4>
+                    {isCoordinator && (
+                      <form onSubmit={handleAddCoordinatorNote} className="mt-2 flex gap-2">
+                        <input
+                          type="text"
+                          value={noteText}
+                          onChange={(e) => setNoteText(e.target.value)}
+                          placeholder="Add an immutable coordinator note..."
+                          className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                        />
+                        <button
+                          type="submit"
+                          disabled={addingNote || noteText.trim().length < 2}
+                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+                        >
+                          {addingNote ? 'Saving...' : 'Add Note'}
+                        </button>
+                      </form>
+                    )}
                     <div className="mt-2 max-h-48 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-3">
                       {detailShift.events?.map((ev) => (
                         <div key={ev.id} className="text-xs">

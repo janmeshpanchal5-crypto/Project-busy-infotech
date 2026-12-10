@@ -4,6 +4,8 @@ import defaultPrisma from './prisma.js'
 import { createAuthRouter } from './routes/auth.routes.js'
 import { createProgramRouter } from './routes/program.routes.js'
 import { createShiftRouter } from './routes/shift.routes.js'
+import { createInsightsController } from './controllers/insights.controller.js'
+import { createAuthMiddleware, requireRole } from './middleware/auth.middleware.js'
 import { AppError } from './utils/errors.js'
 
 export function createApp({ db = defaultPrisma } = {}) {
@@ -32,6 +34,13 @@ export function createApp({ db = defaultPrisma } = {}) {
   app.use('/api/auth', createAuthRouter(db))
   app.use('/api/programs', createProgramRouter(db))
   app.use('/api/shifts', createShiftRouter(db))
+
+  const authenticate = createAuthMiddleware(db)
+  const insightsController = createInsightsController(db)
+  app.get('/api/dashboard', authenticate, insightsController.dashboard)
+  app.get('/api/activity', authenticate, insightsController.activity)
+  app.get('/api/alerts', authenticate, requireRole('COORDINATOR'), insightsController.listAlerts)
+  app.post('/api/alerts/:shiftId/dismiss', authenticate, requireRole('COORDINATOR'), insightsController.dismissAlert)
 
   app.use((_req, _res, next) => {
     next(new AppError(404, 'Route not found', 'NOT_FOUND'))

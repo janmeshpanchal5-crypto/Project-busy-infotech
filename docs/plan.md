@@ -29,8 +29,8 @@ We follow a 12-phase build sequence so foundational invariants (schema, auth, au
 | Phase 6 | Transactional signup & overlap checks | Completed | Added `SELECT ... FOR UPDATE` transactional signup/cancel, duplicate guard, membership check, and half-open `[startAt, endAt)` overlap check; 7/7 tests pass. |
 | Phase 7 | Server-side search, filter, sort, pagination | Completed | Added search/filter/sort/pagination on `GET /api/shifts` and filter controls on `Shifts.jsx`. |
 | Phase 8 | Recurring generator & CSV export | Completed | Added weekly recurring generation with holiday exclusions & duplicate reporting, plus CSV roster export with volunteer hours and formula-injection escaping; 9/9 tests pass. |
-| Phase 9 | Dashboard analytics & charts | Pending | |
-| Phase 10 | Immutable history & understaffed alerts | Pending | |
+| Phase 9 | Dashboard analytics & charts | Completed | Added `/api/dashboard` metrics (weekly cards, fill-state breakdown, program fill rates, 8-week signup buckets) and Recharts charts on `Dashboard.jsx`. |
+| Phase 10 | Immutable history & understaffed alerts | Completed | Added `/api/activity`, `POST /api/shifts/:id/notes`, `/api/alerts`, `/api/alerts/:shiftId/dismiss` with cancellation-triggered reappearance, `Alerts.jsx`, and `Activity.jsx`; 11/11 tests pass. |
 | Phase 11 | Automated tests & security hardening | Pending | |
 | Phase 12 | Final docs & submission checklist | Pending | |
 
