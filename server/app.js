@@ -2,7 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import defaultPrisma from './prisma.js'
 import { createAuthRouter } from './routes/auth.routes.js'
-import programRoutes from './routes/program.routes.js'
+import { createProgramRouter } from './routes/program.routes.js'
 import shiftRoutes from './routes/shift.routes.js'
 import { AppError } from './utils/errors.js'
 
@@ -30,7 +30,7 @@ export function createApp({ db = defaultPrisma } = {}) {
   app.get('/api/health', (_req, res) => res.json({ success: true }))
 
   app.use('/api/auth', createAuthRouter(db))
-  app.use('/api/programs', programRoutes)
+  app.use('/api/programs', createProgramRouter(db))
   app.use('/api/shifts', shiftRoutes)
 
   app.use((_req, _res, next) => {

@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import Dashboard from './pages/Dashboard.jsx'
 import Programs from './pages/Programs.jsx'
 import Shifts from './pages/Shifts.jsx'
+import Volunteers from './pages/Volunteers.jsx'
 import Login from './pages/Login.jsx'
 import AppLayout from './components/AppLayout.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
@@ -28,7 +29,7 @@ export default function App() {
             path="/volunteers"
             element={
               <ProtectedRoute roles={['COORDINATOR']}>
-                <ComingSoon title="Volunteers" />
+                <Volunteers />
               </ProtectedRoute>
             }
           />
